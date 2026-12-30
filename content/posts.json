@@ -1,0 +1,4 @@
+[
+  {"slug":"inference-three-directions","title":"横向做大，纵向做深，计算做精","subtitle":"理解大模型推理优化的三条主线","date":"2026-12-30","category":"AI 基础设施","tags":["AI Infra","推理优化","KV Cache","P/D 分离"],"excerpt":"推理优化不是堆开关，而是在算力、数据搬运、资源调度三个约束之间找到真正的瓶颈。","minutes":7,"cover":"inference-cover.svg","feature":true,"file":"inference-three-directions.md"},
+  {"slug":"agent-security","title":"银行的 AI 安全，为什么不能只守住大模型网关？","subtitle":"从内容安全到行为治理","date":"2026-12-30","category":"AI 与产业","tags":["金融 AI","Agent","AI 安全","治理"],"excerpt":"从银行采购、监管讨论稿和模型研究的公开证据，拆解 AI 自动执行任务时真正需要的三道安全门。","minutes":8,"cover":"security-cover.svg","feature":false,"file":"agent-security.md"}
+]

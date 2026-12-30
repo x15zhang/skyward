@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>横向做大，纵向做深，计算做精｜扶摇观世 · Skyward</title><meta name="description" content="推理优化不是堆开关，而是在算力、数据搬运、资源调度三个约束之间找到真正的瓶颈。"><meta name="robots" content="index,follow"><link rel="canonical" href="https://x15zhang.github.io/skyward/posts/inference-three-directions/"><meta property="og:type" content="article"><meta property="og:title" content="横向做大，纵向做深，计算做精｜扶摇观世 · Skyward"><meta property="og:description" content="推理优化不是堆开关，而是在算力、数据搬运、资源调度三个约束之间找到真正的瓶颈。"><meta property="og:url" content="https://x15zhang.github.io/skyward/posts/inference-three-directions/"><meta property="og:image" content="https://x15zhang.github.io/skyward/assets/inference-cover.svg"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#f8faff"><link rel="icon" href="../../assets/logo.png" type="image/png"><link rel="alternate" type="application/rss+xml" href="../../feed.xml" title="扶摇观世 RSS"><link rel="stylesheet" href="../../assets/site.css"><script defer src="../../assets/site.js"></script><script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"横向做大，纵向做深，计算做精","description":"推理优化不是堆开关，而是在算力、数据搬运、资源调度三个约束之间找到真正的瓶颈。","datePublished":"2026-12-30","dateModified":"2026-12-30","author":{"@type":"Organization","name":"扶摇观世 · Skyward"},"publisher":{"@type":"Organization","name":"扶摇观世 · Skyward"},"image":"https://x15zhang.github.io/skyward/assets/inference-cover.svg","mainEntityOfPage":"https://x15zhang.github.io/skyward/posts/inference-three-directions/"}</script></head><body><div class="readingProgress"></div><header class="topbar"><div class="container topInner"><a class="brand" aria-label="扶摇观世首页" href="../../"><img src="../../assets/logo.png" alt="鲲鹏标志" width="44" height="44"><span><b>扶摇观世</b><small>SKYWARD</small></span></a><nav aria-label="主导航" class="nav"><a  href="../../">首页</a><a href="../../#articles">文章</a><a class="aboutnav" href="../../#about">关于</a><a class="rssnav" href="../../feed.xml">RSS</a></nav></div></header><main class="container"><a class="backlink" href="../../#articles">返回文章列表</a><div class="readLayout"><header class="articleHead"><div class="articleMeta"><span class="badge ">AI 基础设施</span><time datetime="2026-12-30">2026.12.30</time><span>7 分钟阅读</span></div><h1>横向做大，纵向做深，计算做精</h1><p class="subtitle">理解大模型推理优化的三条主线</p><p class="summary">推理优化不是堆开关，而是在算力、数据搬运、资源调度三个约束之间找到真正的瓶颈。</p><img class="articleCover" src="../../assets/inference-cover.svg" alt="" width="960" height="550"><div class="tags"><span class="tag">AI Infra</span><span class="tag">推理优化</span><span class="tag">KV Cache</span><span class="tag">P/D 分离</span></div><div class="articleActions"><button class="toolBtn" id="copy-link">复制文章链接</button></div></header><aside class="toc" aria-label="文章目录"><h2>阅读目录</h2><a href="#section-1">横向做大：更多机器，未必等于更快的机器</a><a href="#section-2">纵向做深：不要把昂贵的显存当成唯一的仓库</a><a href="#section-3">计算做精：少算一点，或者把该算的算得更有效</a><a href="#section-4">从哪里入手？先看三种典型负载</a></aside><details class="mobileToc"><summary>展开文章目录</summary><a href="#section-1">横向做大：更多机器，未必等于更快的机器</a><a href="#section-2">纵向做深：不要把昂贵的显存当成唯一的仓库</a><a href="#section-3">计算做精：少算一点，或者把该算的算得更有效</a><a href="#section-4">从哪里入手？先看三种典型负载</a></details><article class="article"><p>一台 8 卡服务器跑同一个模型，为什么上午处理文件时很慢，到了下午只做短对话，速度看起来又很好？更奇怪的是，加了一台机器之后吞吐上去了，用户等待第一个字的时间却未必变短。</p>
+<p>这是推理优化容易让人困惑的地方。很多技术都有好看的数据，但每个数字解决的可能不是同一个问题。要是把优化方案当作一份开关清单，照着逐个打开，反而容易得到相互冲突的结果。</p>
+<p>把问题拉回到最基本的地方：大模型每生成一个 Token，需要取数据、做计算、再输出结果。服务业务时还要在成百上千的请求之间分配资源。计算、数据搬运和资源调度，哪一段成为瓶颈，才决定投入应该放在哪里。</p>
+<p>我更愿意用三条主线来理解这些技术：<strong>横向做大、纵向做深、计算做精。</strong> 这不是行业标准，而是一种帮助架构师从约束出发做判断的方法。</p>
+<figure class="inline-diagram"><img src="../../assets/inference-map.svg" alt="横向做大：多卡互联；纵向做深：分级存储；计算做精：减少工作与提高计算效率。"><figcaption>三条主线彼此独立又能组合，最终目标是同等质量与时延约束下的有效 Token 成本。</figcaption></figure>
+
+<h2 id="section-1">横向做大：更多机器，未必等于更快的机器</h2>
+<p>假设模型权重就需要 900 GB，而一台机器只有 768 GB 显存。即使不考虑运行时缓存，这台机器也放不下模型。在精度不允许降低的情况下，把模型分到更多卡上是一条自然的路。</p>
+<p>这里又有两种截然不同的需求。一种是让原本放不下的模型跑起来，比如张量并行或专家并行；另一种是在模型已经能跑的前提下，让多台机器承接更多请求。后者不一定要把一个 Token 拆到更多卡上算。很多情况下，多个独立的推理副本反而更简单。</p>
+<p>P/D 分离则是另一种组织方式。Prefill 阶段一次处理整段输入，通常偏向大规模计算；Decode 阶段逐个生成 Token，在许多典型负载下更容易受到权重和缓存读取的制约。将两者拆开以后，两组资源可以分别调优，也能按实际工作负载分配比例。</p>
+<p>但拆开就有了一个新的成本：Prefill 生成的 KV Cache 必须交给 Decode。网络带宽、拓扑、排队和传输路径都会影响结果。跨机通信花的时间可能抵消分离获得的收益。<a href="https://docs.vllm.ai/en/latest/features/disagg_prefill/">vLLM 的 P/D 分离说明</a> 将这种部署的价值与首字延迟、生成阶段延迟等控制目标联系起来，也提醒应实测不同工作负载。</p>
+<p><strong>选择横向扩展前先问：我是需要容量、吞吐，还是延迟？</strong> 三者的最佳集群组织方式不必相同。</p>
+<h2 id="section-2">纵向做深：不要把昂贵的显存当成唯一的仓库</h2>
+<p>对于长上下文请求，模型权重只是显存大户之一。每一层 Attention 为之前的 Token 保存的 K、V 数据也会随着上下文增长，称作 KV Cache。并发越高，活跃请求越多，所占容量越大。</p>
+<p>这就像厨师身边的台面。常用食材放台面上，次常用的放冰箱，长时间不用的放储藏室。台面很贵，也很快；后两者较便宜，但取东西要付出时间。</p>
+<p>缓存优化首先解决的是少重算。比如两个客户请求共享同一段长文档，第一次 Prefill 已经算出的 KV 可以被下一次请求复用，避免重新做这部分计算。<a href="https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/">vLLM Automatic Prefix Caching</a> 就是这类能力。KV 可以在分层存储中保存可复用的历史内容，这与正在生成 Token 的请求如何取回活跃 KV，是有关联但不同的问题。</p>
+<p>第二个方向是少搬数据。如果模型的注意力机制只需要部分历史信息，可以在适配的引擎中按需访问所需 KV，而不是把所有历史数据都常驻显存。这里的限制不能省略：模型没有提供合理的稀疏选择机制时，引擎不能为了降低流量而随意丢弃该计算的历史信息。</p>
+<p>因此，缓存层次更多不意味着一定更快。如果缓存命中率很低、传输成本大于重算成本，开启缓存反而可能让首字延迟恶化。将显存压力转移到其他介质，是容量和成本的优化；是否改善端到端性能，还需要实测。</p>
+<h2 id="section-3">计算做精：少算一点，或者把该算的算得更有效</h2>
+<p>有时瓶颈不在机器数量，也不在显存大小，而在执行本身。</p>
+<p>投机解码的思路是先让成本较低的机制生成若干候选 Token，再由目标模型批量验证；接受率足够高时，平均每次验证可以产出更多 Token。在接受率低或者并发很高的场景，额外候选开销也可能让收益消失。<a href="https://docs.vllm.ai/en/latest/features/spec_decode/">vLLM 的投机解码文档</a> 对配置与适用情形作了说明。</p>
+<p>算子融合、计算图执行和低精度量化解决的是另外一些问题。比如原先要执行三个算子，每次都读写显存；融合后可以减少中间数据往返。计算图则尽量减少逐个调度的开销，并不自动减少模型数学计算量。量化能减少权重或 KV 的存储与传输字节，但必须考虑硬件原生支持、反量化成本和精度。</p>
+<p>这里最值得警惕的，是把局部算子加速百分比直接当成整体推理加速百分比。某个算子提速两倍，如果它只占整个请求耗时的十分之一，整体收益在其他条件不变时仅 5% 的耗时下降（约 1.053 倍加速）。算子做得好是重要的，但只有在真实执行路径上才能转化为实际价值。</p>
+<h2 id="section-4">从哪里入手？先看三种典型负载</h2>
+<div class="tableWrap"><table>
+<thead>
+<tr>
+<th>工作负载</th>
+<th>先观察什么</th>
+<th>优先研究的优化</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>超长输入、短输出</td>
+<td>TTFT、Prefill吞吐、前缀复用率</td>
+<td>分块 Prefill、缓存复用、Prefill 资源配置</td>
+</tr>
+<tr>
+<td>短输入、长输出</td>
+<td>TPOT、并发吞吐、显存带宽</td>
+<td>投机解码、量化、Decode 批处理</td>
+</tr>
+<tr>
+<td>多轮 Agent、大量并发</td>
+<td>活跃 KV 容量、排队、尾延迟</td>
+<td>分层缓存、请求调度、适当扩展实例</td>
+</tr>
+</tbody></table></div>
+<p>这不是一张开关配置表。实际项目中应该固定模型版本、精度、输入输出长度分布、并发及服务等级目标，再对比不同配置。不能把不同测试口径的公开榜单直接拿来当采购结论。</p>
+<p>最终我更关心的是一个普通而有用的指标：<strong>在质量和时延达标的前提下，生产一百万个有效 Token 要花多少钱？</strong></p>
+<p>吞吐、显存、集群规模、缓存命中率，都只是这个问题的组成部分。横向做大解决资源范围，纵向做深解决昂贵资源的使用边界，计算做精解决单位工作的代价。三条路走到最后，应该汇聚到同一件事：让业务用更少的钱得到更多合格的结果。</p>
+<hr>
+<p><strong>参考资料</strong></p>
+<ul>
+<li><a href="https://docs.vllm.ai/en/latest/features/disagg_prefill/">vLLM：Disaggregated Prefill</a></li>
+<li><a href="https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/">vLLM：Automatic Prefix Caching</a></li>
+<li><a href="https://docs.vllm.ai/en/latest/features/spec_decode/">vLLM：Speculative Decoding</a></li>
+<li><a href="https://github.com/sgl-project/sglang">SGLang 开源项目</a></li>
+</ul>
+<p>文章中的场景和计算均用于解释机制，并不是任何具体客户或芯片的实测结果。</p>
+<div class="articleEnd"><p>本文由 AI 辅助研究和创作，请结合原始资料判断。</p><a href="../agent-security/">下一篇：银行的 AI 安全，为什么不能只守住大模型网关？</a></div></article></div></main><footer class="footer"><div class="container footerInner"><div><b>扶摇观世 · Skyward</b><p>认识世界，理解世界，感受世界。</p><p>独立研究 · AI 辅助创作 · 观点以证据为边界</p></div><div class="footerLinks"><a href="../../">首页</a><a href="../../#articles">所有文章</a><a href="../../#about">关于</a><a href="../../feed.xml">RSS</a></div></div></footer></body></html>
